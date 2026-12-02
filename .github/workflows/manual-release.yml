@@ -124,7 +124,7 @@ jobs:
       toolchain: ${{ matrix.toolchain }}
       runner: ${{ matrix.runner }}
       definition-repository: libbitcoin-server
-      ref: ${{ needs.validate-tags-outputs.server }}
+      ref: ${{ needs.validate-tags.outputs.server }}
 
   # ---------------------------------------------------------------------------
   # Pre-warm SDKs
