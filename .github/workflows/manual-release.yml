@@ -34,6 +34,18 @@ on:
         description: "libbitcoin-system tag used for release generation."
         required: true
         type: string
+      include-symbols:
+        description: >
+          Symbol production for all builds.
+          "default" = use each target's matrix setting;
+          "true" / "false" override every target.
+        required: false
+        type: choice
+        options:
+          - default
+          - "true"
+          - "false"
+        default: default
 
 permissions:
   contents: read
@@ -43,7 +55,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # Validate that every supplied tag exists
   # ---------------------------------------------------------------------------
-  talidate-tags:
+  validate-tags:
     runs-on: ubuntu-latest
     outputs:
       system:   ${{ steps.resolve.outputs.system }}
@@ -83,7 +95,7 @@ jobs:
   # Pre-warm toolchains (optional but recommended)
   # ---------------------------------------------------------------------------
   prepare-toolchains:
-    needs: talidate-tags
+    needs: validate-tags
     strategy:
       fail-fast: false
       matrix:
@@ -111,13 +123,13 @@ jobs:
       host: ${{ matrix.host }}
       toolchain: ${{ matrix.toolchain }}
       runner: ${{ matrix.runner }}
-      ref-server: ${{ needs.talidate-tags-outputs.server }}
+      ref-server: ${{ needs.validate-tags-outputs.server }}
 
   # ---------------------------------------------------------------------------
   # Pre-warm SDKs
   # ---------------------------------------------------------------------------
   prepare-sdks:
-    needs: talidate-tags
+    needs: validate-tags
     strategy:
       fail-fast: false
       matrix:
@@ -125,13 +137,13 @@ jobs:
     uses: ./.github/workflows/guix-ensure-sdk.yml
     with:
       sdk: ${{ matrix.sdk }}
-      ref-server: ${{ needs.talidate-tags.outputs.server }}
+      ref-server: ${{ needs.validate-tags.outputs.server }}
 
   # ---------------------------------------------------------------------------
   # Matrix of verified builds
   # ---------------------------------------------------------------------------
   guix-verified-build:
-    needs: [talidate-tags, prepare-toolchains, prepare-sdks]
+    needs: [validate-tags, prepare-toolchains, prepare-sdks]
     permissions:
       contents: read
     strategy:
@@ -146,6 +158,7 @@ jobs:
             image-b: ubuntu-24.04-arm
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-sse41
             host: x86_64-linux-gnu
@@ -155,6 +168,7 @@ jobs:
             options: -Denable-sse41=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-shani
             host: x86_64-linux-gnu
@@ -164,6 +178,7 @@ jobs:
             options: -Denable-shani=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v2 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-avx2
             host: x86_64-linux-gnu
@@ -173,6 +188,7 @@ jobs:
             options: -Denable-avx2=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-avx2-shani
             host: x86_64-linux-gnu
@@ -182,6 +198,7 @@ jobs:
             options: -Denable-avx2=ON -Denable-shani=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-avxifma
             host: x86_64-linux-gnu
@@ -191,6 +208,7 @@ jobs:
             options: -Denable-avxifma=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-avx512
             host: x86_64-linux-gnu
@@ -200,6 +218,7 @@ jobs:
             options: -Denable-avx512=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-avx512-shani
             host: x86_64-linux-gnu
@@ -209,6 +228,7 @@ jobs:
             options: -Denable-avx512=ON -Denable-shani=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-avx512-avxifma
             host: x86_64-linux-gnu
@@ -218,6 +238,7 @@ jobs:
             options: -Denable-avx512=ON -Denable-avxifma=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-x64-avx512ifma
             host: x86_64-linux-gnu
@@ -227,6 +248,7 @@ jobs:
             options: -Denable-avx512ifma=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           # ----- Linux arm64 -----
           - basename: bs-linux-arm64
@@ -236,6 +258,7 @@ jobs:
             image-b: ubuntu-24.04-arm
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=armv8-a -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-arm64-sha2
             host: aarch64-linux-gnu
@@ -245,6 +268,7 @@ jobs:
             options: -Denable-sha2=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=armv8-a+aes+sha2 -mtune=generic
+            include-symbols: true
 
           - basename: bs-linux-arm64-sha3
             host: aarch64-linux-gnu
@@ -254,6 +278,7 @@ jobs:
             options: -Denable-sha3=ON
             linkflags: -static-libstdc++ -static-libgcc
             flags: -march=armv8.2-a+aes+sha2+sha3 -mtune=generic
+            include-symbols: true
 
           # ----- macOS x64 -----
           - basename: bs-macos-x64
@@ -264,6 +289,7 @@ jobs:
             sdk: apple
             deployment-target: "13.3"
             flags: -march=x86-64 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-sse41
             host: x86_64-apple-darwin
@@ -274,6 +300,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-sse41=ON
             flags: -march=x86-64 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-shani
             host: x86_64-apple-darwin
@@ -284,6 +311,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-shani=ON
             flags: -march=x86-64-v2 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-avx2
             host: x86_64-apple-darwin
@@ -294,6 +322,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-avx2=ON
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-avx2-shani
             host: x86_64-apple-darwin
@@ -304,6 +333,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-avx2=ON -Denable-shani=ON
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-avxifma
             host: x86_64-apple-darwin
@@ -314,6 +344,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-avxifma=ON
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-avx512
             host: x86_64-apple-darwin
@@ -324,6 +355,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-avx512=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-avx512-shani
             host: x86_64-apple-darwin
@@ -334,6 +366,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-avx512=ON -Denable-shani=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-avx512-avxifma
             host: x86_64-apple-darwin
@@ -344,6 +377,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-avx512=ON -Denable-avxifma=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-macos-x64-avx512ifma
             host: x86_64-apple-darwin
@@ -354,6 +388,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-avx512ifma=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           # ----- macOS arm64 -----
           - basename: bs-macos-arm64
@@ -364,6 +399,7 @@ jobs:
             sdk: apple
             deployment-target: "13.3"
             flags: -march=armv8-a -mtune=apple-m1
+            include-symbols: true
 
           - basename: bs-macos-arm64-sha2
             host: arm64-apple-darwin
@@ -374,6 +410,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-sha2=ON
             flags: -march=armv8-a+aes+sha2 -mtune=apple-m1
+            include-symbols: true
 
           - basename: bs-macos-arm64-sha3
             host: arm64-apple-darwin
@@ -384,6 +421,7 @@ jobs:
             deployment-target: "13.3"
             options: -Denable-sha3=ON
             flags: -march=armv8.2-a+aes+sha2+sha3 -mtune=apple-m1
+            include-symbols: true
 
           # ----- Windows x64 -----
           - basename: bs-windows-x64
@@ -393,6 +431,7 @@ jobs:
             image-b: ubuntu-24.04
             sdk: windows
             flags: -march=x86-64 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-sse41
             host: x86_64-pc-windows-msvc
@@ -402,6 +441,7 @@ jobs:
             sdk: windows
             options: -Denable-sse41=ON
             flags: -march=x86-64 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-shani
             host: x86_64-pc-windows-msvc
@@ -411,6 +451,7 @@ jobs:
             sdk: windows
             options: -Denable-shani=ON
             flags: -march=x86-64-v2 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-avx2
             host: x86_64-pc-windows-msvc
@@ -420,6 +461,7 @@ jobs:
             sdk: windows
             options: -Denable-avx2=ON
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-avx2-shani
             host: x86_64-pc-windows-msvc
@@ -429,6 +471,7 @@ jobs:
             sdk: windows
             options: -Denable-avx2=ON -Denable-shani=ON
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-avxifma
             host: x86_64-pc-windows-msvc
@@ -438,6 +481,7 @@ jobs:
             sdk: windows
             options: -Denable-avxifma=ON
             flags: -march=x86-64-v3 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-avx512
             host: x86_64-pc-windows-msvc
@@ -447,6 +491,7 @@ jobs:
             sdk: windows
             options: -Denable-avx512=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-avx512-shani
             host: x86_64-pc-windows-msvc
@@ -456,6 +501,7 @@ jobs:
             sdk: windows
             options: -Denable-avx512=ON -Denable-shani=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-avx512-avxifma
             host: x86_64-pc-windows-msvc
@@ -465,6 +511,7 @@ jobs:
             sdk: windows
             options: -Denable-avx512=ON -Denable-avxifma=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-x64-avx512ifma
             host: x86_64-pc-windows-msvc
@@ -474,6 +521,7 @@ jobs:
             sdk: windows
             options: -Denable-avx512ifma=ON
             flags: -march=x86-64-v4 -mtune=generic
+            include-symbols: true
 
           # ----- Windows arm64 -----
           - basename: bs-windows-arm64
@@ -483,6 +531,7 @@ jobs:
             image-b: ubuntu-24.04
             sdk: windows
             flags: -march=armv8-a -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-arm64-sha2
             host: aarch64-pc-windows-msvc
@@ -492,6 +541,7 @@ jobs:
             sdk: windows
             options: -Denable-sha2=ON
             flags: -march=armv8-a+aes+sha2 -mtune=generic
+            include-symbols: true
 
           - basename: bs-windows-arm64-sha3
             host: aarch64-pc-windows-msvc
@@ -501,6 +551,7 @@ jobs:
             sdk: windows
             options: -Denable-sha3=ON
             flags: -march=armv8.2-a+aes+sha2+sha3 -mtune=generic
+            include-symbols: true
 
           # ----- Selectors -----
           - basename: selector-linux-x64
@@ -511,6 +562,7 @@ jobs:
             project: libbitcoin-system
             program: selector
             linkflags: -static-libstdc++ -static-libgcc
+            include-symbols: false
 
           - basename: selector-linux-arm64
             host: aarch64-linux-gnu
@@ -520,6 +572,7 @@ jobs:
             project: libbitcoin-system
             program: selector
             linkflags: -static-libstdc++ -static-libgcc
+            include-symbols: false
 
           - basename: selector-macos-x64
             host: x86_64-apple-darwin
@@ -530,6 +583,7 @@ jobs:
             deployment-target: "13.3"
             project: libbitcoin-system
             program: selector
+            include-symbols: false
 
           - basename: selector-macos-arm64
             host: arm64-apple-darwin
@@ -540,6 +594,7 @@ jobs:
             deployment-target: "13.3"
             project: libbitcoin-system
             program: selector
+            include-symbols: false
 
           - basename: selector-windows-x64
             host: x86_64-pc-windows-msvc
@@ -549,6 +604,7 @@ jobs:
             sdk: windows
             project: libbitcoin-system
             program: selector
+            include-symbols: false
 
           - basename: selector-windows-arm64
             host: aarch64-pc-windows-msvc
@@ -558,6 +614,7 @@ jobs:
             sdk: windows
             project: libbitcoin-system
             program: selector
+            include-symbols: false
 
     uses: ./.github/workflows/guix-verified-build.yml
     with:
@@ -573,15 +630,15 @@ jobs:
       project:                ${{ matrix.project }}
       program:                ${{ matrix.program }}
       deployment-target:      ${{ matrix.deployment-target }}
-      include-symbols:        true
+      include-symbols:        ${{ github.event.inputs.include-symbols == 'default' && matrix.include-symbols || github.event.inputs.include-symbols == 'true' }}
       skip-resolve:           true
       skip-ensure-toolchain:  true
       skip-ensure-sdk:        true
-      ref-database:           ${{ needs.talidate-tags.outputs.database }}
-      ref-network:            ${{ needs.talidate-tags.outputs.network }}
-      ref-node:               ${{ needs.talidate-tags.outputs.node }}
-      ref-server:             ${{ needs.talidate-tags.outputs.server }}
-      ref-system:             ${{ needs.talidate-tags.outputs.system }}
+      ref-database:           ${{ needs.validate-tags.outputs.database }}
+      ref-network:            ${{ needs.validate-tags.outputs.network }}
+      ref-node:               ${{ needs.validate-tags.outputs.node }}
+      ref-server:             ${{ needs.validate-tags.outputs.server }}
+      ref-system:             ${{ needs.validate-tags.outputs.system }}
 
   # ---------------------------------------------------------------------------
   # Sign artifacts
