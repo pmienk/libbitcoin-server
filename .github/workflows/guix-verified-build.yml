@@ -77,9 +77,10 @@ on:
         required: false
         type: choice
         options:
-          - ""
+          - ''
           - apple
           - windows
+        default: ''
 
       project:
         description: "Project name override (default: empty → libbitcoin-server)."
@@ -275,7 +276,7 @@ jobs:
 
   ensure-sdk:
     needs: [resolve]
-    if: ${{ !inputs.skip-ensure-sdk && inputs.sdk != '' && (inputs.skip-resolve || needs.resolve.result == 'success') }}
+    if: ${{ !inputs.skip-ensure-sdk && (inputs.sdk != '') && (inputs.skip-resolve || needs.resolve.result == 'success') }}
     uses: ./.github/workflows/guix-ensure-sdk.yml
     with:
       sdk: ${{ inputs.sdk }}
