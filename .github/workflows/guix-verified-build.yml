@@ -123,6 +123,22 @@ on:
         required: true
         type: string
 
+      skip-resolve:
+        description: "Skip resolve job; treat ref-* as trusted SHAs."
+        type: boolean
+        required: false
+        default: false
+      skip-ensure-toolchain:
+        description: "Skip ensure-toolchain; require cache hit."
+        type: boolean
+        required: false
+        default: false
+      skip-ensure-sdk:
+        description: "Skip ensure-sdk; require existing sdk-* artifact."
+        type: boolean
+        required: false
+        default: false
+
   workflow_call:
     inputs:
       basename:
@@ -180,6 +196,18 @@ on:
       ref-system:
         type: string
         required: true
+      skip-resolve:
+        type: boolean
+        required: false
+        default: false
+      skip-ensure-toolchain:
+        type: boolean
+        required: false
+        default: false
+      skip-ensure-sdk:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -187,6 +215,7 @@ permissions:
 jobs:
 
   resolve:
+    if: ${{ !inputs.skip-resolve }}
     runs-on: ubuntu-24.04
     outputs:
       system: ${{ steps.resolve.outputs.system }}
@@ -234,25 +263,30 @@ jobs:
           done
 
   ensure-toolchain:
-    needs: resolve
+    needs: [resolve]
+    if: ${{ !inputs.skip-ensure-toolchain && (inputs.skip-resolve || needs.resolve.result == 'success') }}
     uses: ./.github/workflows/guix-ensure-toolchain.yml
     with:
       host: ${{ inputs.host }}
       toolchain: ${{ inputs.toolchain }}
       runner: ${{ inputs.image-a }}
-      ref-server: ${{ needs.resolve.outputs.server }}
+      ref-server: ${{ inputs.skip-resolve && inputs.ref-server || needs.resolve.outputs.server }}
 
   ensure-sdk:
-    needs: resolve
-    if: inputs.sdk != ''
+    needs: [resolve]
+    if: ${{ !inputs.skip-ensure-sdk && inputs.sdk != '' && (inputs.skip-resolve || needs.resolve.result == 'success') }}
     uses: ./.github/workflows/guix-ensure-sdk.yml
     with:
       sdk: ${{ inputs.sdk }}
-      ref-server: ${{ needs.resolve.outputs.server }}
+      ref-server: ${{ inputs.skip-resolve && inputs.ref-server || needs.resolve.outputs.server }}
 
   build:
     needs: [resolve, ensure-toolchain, ensure-sdk]
-    if: always() && needs.resolve.result == 'success' && needs.ensure-toolchain.result == 'success' && (needs.ensure-sdk.result == 'success' || needs.ensure-sdk.result == 'skipped')
+    if: >
+      always() &&
+      (inputs.skip-resolve || needs.resolve.result == 'success') &&
+      (inputs.skip-ensure-toolchain || needs.ensure-toolchain.result == 'success') &&
+      (inputs.skip-ensure-sdk || needs.ensure-sdk.result == 'success' || needs.ensure-sdk.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -265,7 +299,7 @@ jobs:
         with:
           fetch-depth: 0
           path: "src/libbitcoin-server"
-          ref: ${{ needs.resolve.outputs.server }}
+          ref: ${{ inputs.skip-resolve && inputs.ref-server || needs.resolve.outputs.server }}
           repository: ${{ github.repository_owner }}/libbitcoin-server
 
       - name: Checkout libbitcoin-node
@@ -273,7 +307,7 @@ jobs:
         with:
           fetch-depth: 0
           path: "src/libbitcoin-node"
-          ref: ${{ needs.resolve.outputs.node }}
+          ref: ${{ inputs.skip-resolve && inputs.ref-node || needs.resolve.outputs.node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout libbitcoin-network
@@ -281,7 +315,7 @@ jobs:
         with:
           fetch-depth: 0
           path: "src/libbitcoin-network"
-          ref: ${{ needs.resolve.outputs.network }}
+          ref: ${{ inputs.skip-resolve && inputs.ref-network || needs.resolve.outputs.network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout libbitcoin-database
@@ -289,7 +323,7 @@ jobs:
         with:
           fetch-depth: 0
           path: "src/libbitcoin-database"
-          ref: ${{ needs.resolve.outputs.database }}
+          ref: ${{ inputs.skip-resolve && inputs.ref-database || needs.resolve.outputs.database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout libbitcoin-system
@@ -297,7 +331,7 @@ jobs:
         with:
           fetch-depth: 0
           path: "src/libbitcoin-system"
-          ref: ${{ needs.resolve.outputs.system }}
+          ref: ${{ inputs.skip-resolve && inputs.ref-system || needs.resolve.outputs.system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout build definition
@@ -305,7 +339,7 @@ jobs:
         with:
           fetch-depth: 1
           path: ".definition"
-          ref: ${{ needs.resolve.outputs.server }}
+          ref: ${{ inputs.skip-resolve && inputs.ref-server || needs.resolve.outputs.server }}
           repository: ${{ github.repository_owner }}/libbitcoin-server
           sparse-checkout: |
             .github/actions

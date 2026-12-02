@@ -43,104 +43,47 @@ jobs:
   # ---------------------------------------------------------------------------
   # Validate that every supplied tag exists
   # ---------------------------------------------------------------------------
-  validate-tags:
+  talidate-tags:
     runs-on: ubuntu-latest
+    outputs:
+      system:   ${{ steps.resolve.outputs.system }}
+      database: ${{ steps.resolve.outputs.database }}
+      network:  ${{ steps.resolve.outputs.network }}
+      node:     ${{ steps.resolve.outputs.node }}
+      server:   ${{ steps.resolve.outputs.server }}
+
     steps:
-      - name: checkout server
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          path: 'libbitcoin-server'
-          ref: ${{ github.event.inputs.tag-server }}
-          repository: ${{ github.repository }}
-
-      - name: checkout node
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          path: 'libbitcoin-node'
-          ref: ${{ github.event.inputs.tag-node }}
-          repository: ${{ github.repository_owner }}/libbitcoin-node
-
-      - name: checkout network
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          path: 'libbitcoin-network'
-          ref: ${{ github.event.inputs.tag-network }}
-          repository: ${{ github.repository_owner }}/libbitcoin-network
-
-      - name: checkout database
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          path: 'libbitcoin-database'
-          ref: ${{ github.event.inputs.tag-database }}
-          repository: ${{ github.repository_owner }}/libbitcoin-database
-
-      - name: checkout system
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          path: 'libbitcoin-system'
-          ref: ${{ github.event.inputs.tag-system }}
-          repository: ${{ github.repository_owner }}/libbitcoin-system
-
-      - name: Verify tag server
+      - name: Resolve tags to commits
+        id: resolve
         shell: bash
-        working-directory: libbitcoin-server
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TAG_system:   ${{ github.event.inputs.tag-system }}
+          TAG_database: ${{ github.event.inputs.tag-database }}
+          TAG_network:  ${{ github.event.inputs.tag-network }}
+          TAG_node:     ${{ github.event.inputs.tag-node }}
+          TAG_server:   ${{ github.event.inputs.tag-server }}
         run: |
-          if ! git rev-parse --verify "refs/tags/${{ github.event.inputs.tag-server }}" > /dev/null 2>&1; then
-            echo "Tag '${{ github.event.inputs.tag-server }}' does not exist."
-            exit 1
-          fi
-          echo "Validated tag '${{ github.event.inputs.tag-server }}'."
-
-      - name: Verify tag node
-        shell: bash
-        working-directory: libbitcoin-node
-        run: |
-          if ! git rev-parse --verify "refs/tags/${{ github.event.inputs.tag-node }}" > /dev/null 2>&1; then
-            echo "Tag '${{ github.event.inputs.tag-node }}' does not exist."
-            exit 1
-          fi
-          echo "Validated tag '${{ github.event.inputs.tag-node }}'."
-
-      - name: Verify tag network
-        shell: bash
-        working-directory: libbitcoin-network
-        run: |
-          if ! git rev-parse --verify "refs/tags/${{ github.event.inputs.tag-network }}" > /dev/null 2>&1; then
-            echo "Tag '${{ github.event.inputs.tag-network }}' does not exist."
-            exit 1
-          fi
-          echo "Validated tag '${{ github.event.inputs.tag-network }}'."
-
-      - name: Verify tag database
-        shell: bash
-        working-directory: libbitcoin-database
-        run: |
-          if ! git rev-parse --verify "refs/tags/${{ github.event.inputs.tag-database }}" > /dev/null 2>&1; then
-            echo "Tag '${{ github.event.inputs.tag-database }}' does not exist."
-            exit 1
-          fi
-          echo "Validated tag '${{ github.event.inputs.tag-database }}'."
-
-      - name: Verify tag system
-        shell: bash
-        working-directory: libbitcoin-system
-        run: |
-          if ! git rev-parse --verify "refs/tags/${{ github.event.inputs.tag-system }}" > /dev/null 2>&1; then
-            echo "Tag '${{ github.event.inputs.tag-system }}' does not exist."
-            exit 1
-          fi
-          echo "Validated tag '${{ github.event.inputs.tag-system }}'."
+          for REPO in system database network node server; do
+            TAG_VAR="TAG_${REPO}"
+            TAG="${!TAG_VAR}"
+            REFS=$(git ls-remote "https://github.com/${OWNER}/libbitcoin-${REPO}" \
+              "refs/tags/${TAG}" "refs/tags/${TAG}^{}")
+            SHA=$(echo "${REFS}" | awk '/\^\{\}$/ { print $1 }')
+            SHA=${SHA:-$(echo "${REFS}" | awk 'NR == 1 { print $1 }')}
+            if [[ -z "${SHA}" ]]; then
+              echo "::error::libbitcoin-${REPO} has no tag '${TAG}'"
+              exit 1
+            fi
+            echo "libbitcoin-${REPO} ${TAG} → ${SHA}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "${REPO}=${SHA}" >> "$GITHUB_OUTPUT"
+          done
 
   # ---------------------------------------------------------------------------
   # Pre-warm toolchains (optional but recommended)
   # ---------------------------------------------------------------------------
   prepare-toolchains:
-    needs: validate-tags
+    needs: talidate-tags
     strategy:
       fail-fast: false
       matrix:
@@ -168,13 +111,13 @@ jobs:
       host: ${{ matrix.host }}
       toolchain: ${{ matrix.toolchain }}
       runner: ${{ matrix.runner }}
-      ref-server: ${{ github.event.inputs.tag-server }}
+      ref-server: ${{ needs.talidate-tags-outputs.server }}
 
   # ---------------------------------------------------------------------------
   # Pre-warm SDKs
   # ---------------------------------------------------------------------------
   prepare-sdks:
-    needs: validate-tags
+    needs: talidate-tags
     strategy:
       fail-fast: false
       matrix:
@@ -182,13 +125,13 @@ jobs:
     uses: ./.github/workflows/guix-ensure-sdk.yml
     with:
       sdk: ${{ matrix.sdk }}
-      ref-server: ${{ github.event.inputs.tag-server }}
+      ref-server: ${{ needs.talidate-tags.outputs.server }}
 
   # ---------------------------------------------------------------------------
   # Matrix of verified builds
   # ---------------------------------------------------------------------------
   guix-verified-build:
-    needs: [validate-tags, prepare-toolchains, prepare-sdks]
+    needs: [talidate-tags, prepare-toolchains, prepare-sdks]
     permissions:
       contents: read
     strategy:
@@ -618,24 +561,27 @@ jobs:
 
     uses: ./.github/workflows/guix-verified-build.yml
     with:
-      basename:          ${{ matrix.basename }}
-      host:              ${{ matrix.host }}
-      toolchain:         ${{ matrix.toolchain }}
-      image-a:           ${{ matrix.image-a }}
-      image-b:           ${{ matrix.image-b }}
-      flags:             ${{ matrix.flags }}
-      linkflags:         ${{ matrix.linkflags }}
-      options:           ${{ matrix.options }}
-      sdk:               ${{ matrix.sdk }}
-      project:           ${{ matrix.project }}
-      program:           ${{ matrix.program }}
-      deployment-target: ${{ matrix.deployment-target }}
-      include-symbols:   true
-      ref-database:      ${{ github.event.inputs.tag-database }}
-      ref-network:       ${{ github.event.inputs.tag-network }}
-      ref-node:          ${{ github.event.inputs.tag-node }}
-      ref-server:        ${{ github.event.inputs.tag-server }}
-      ref-system:        ${{ github.event.inputs.tag-system }}
+      basename:               ${{ matrix.basename }}
+      host:                   ${{ matrix.host }}
+      toolchain:              ${{ matrix.toolchain }}
+      image-a:                ${{ matrix.image-a }}
+      image-b:                ${{ matrix.image-b }}
+      flags:                  ${{ matrix.flags }}
+      linkflags:              ${{ matrix.linkflags }}
+      options:                ${{ matrix.options }}
+      sdk:                    ${{ matrix.sdk }}
+      project:                ${{ matrix.project }}
+      program:                ${{ matrix.program }}
+      deployment-target:      ${{ matrix.deployment-target }}
+      include-symbols:        true
+      skip-resolve:           true
+      skip-ensure-toolchain:  true
+      skip-ensure-sdk:        true
+      ref-database:           ${{ needs.talidate-tags.outputs.database }}
+      ref-network:            ${{ needs.talidate-tags.outputs.network }}
+      ref-node:               ${{ needs.talidate-tags.outputs.node }}
+      ref-server:             ${{ needs.talidate-tags.outputs.server }}
+      ref-system:             ${{ needs.talidate-tags.outputs.system }}
 
   # ---------------------------------------------------------------------------
   # Sign artifacts
