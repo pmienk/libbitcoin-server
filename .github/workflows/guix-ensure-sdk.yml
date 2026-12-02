@@ -8,6 +8,24 @@
 name: Guix Ensure SDK
 
 on:
+  workflow_dispatch:
+    inputs:
+      sdk:
+        description: "SDK kind (apple | windows)"
+        required: true
+        type: choice
+        options:
+          - apple
+          - windows
+      definition-repository:
+        description: "Repository that owns the Guix definition (e.g. libbitcoin-server, libbitcoin-explorer)."
+        type: string
+        required: true
+      ref:
+        description: "Branch, tag or commit of the definition repository."
+        type: string
+        required: true
+
   workflow_call:
     inputs:
       sdk:
