@@ -58,7 +58,7 @@ jobs:
           fetch-depth: 1
           path: ".definition"
           ref: ${{ inputs.ref }}
-          repository: ${{ github.repository_owner }}/${{ github.definition-repository }}
+          repository: ${{ github.repository_owner }}/${{ inputs.definition-repository }}
           sparse-checkout: |
             .github/guix
 

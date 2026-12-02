@@ -371,7 +371,7 @@ jobs:
         if: inputs.sdk != ''
         shell: bash
         run: |
-          mkdir sdk
+          mkdir -p sdk
           zstd -dc sdk-cache/sdk.tar.zst | tar -x -C sdk
           echo "SDK=$(realpath "sdk/$(ls sdk)")" >> "$GITHUB_ENV"
           cat sdk-cache/sdk.txt
