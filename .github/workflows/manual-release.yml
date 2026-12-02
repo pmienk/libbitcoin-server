@@ -123,7 +123,8 @@ jobs:
       host: ${{ matrix.host }}
       toolchain: ${{ matrix.toolchain }}
       runner: ${{ matrix.runner }}
-      ref-server: ${{ needs.validate-tags-outputs.server }}
+      definition-repository: libbitcoin-server
+      ref: ${{ needs.validate-tags-outputs.server }}
 
   # ---------------------------------------------------------------------------
   # Pre-warm SDKs
@@ -137,7 +138,8 @@ jobs:
     uses: ./.github/workflows/guix-ensure-sdk.yml
     with:
       sdk: ${{ matrix.sdk }}
-      ref-server: ${{ needs.validate-tags.outputs.server }}
+      definition-repository: libbitcoin-server
+      ref: ${{ needs.validate-tags.outputs.server }}
 
   # ---------------------------------------------------------------------------
   # Matrix of verified builds

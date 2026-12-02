@@ -14,8 +14,12 @@ on:
         description: "SDK kind (apple | windows)"
         type: string
         required: true
-      ref-server:
-        description: "libbitcoin-server ref (for the packaging scripts)"
+      definition-repository:
+        description: "Repository that owns the Guix definition (e.g. libbitcoin-server, libbitcoin-explorer)."
+        type: string
+        required: true
+      ref:
+        description: "Branch, tag or commit of the definition repository."
         type: string
         required: true
 
@@ -35,8 +39,8 @@ jobs:
         with:
           fetch-depth: 1
           path: ".definition"
-          ref: ${{ inputs.ref-server }}
-          repository: ${{ github.repository_owner }}/libbitcoin-server
+          ref: ${{ inputs.ref }}
+          repository: ${{ github.repository_owner }}/${{ github.definition-repository }}
           sparse-checkout: |
             .github/guix
 
