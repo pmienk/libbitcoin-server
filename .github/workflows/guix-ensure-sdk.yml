@@ -1,0 +1,51 @@
+###############################################################################
+#  Copyright (c) 2014-2026 libbitcoin-server developers (see COPYING).
+#
+#         GENERATED SOURCE CODE, DO NOT EDIT EXCEPT EXPERIMENTALLY
+#
+###############################################################################
+
+name: Guix Ensure SDK
+
+on:
+  workflow_call:
+    inputs:
+      sdk:
+        description: "SDK kind (apple | windows)"
+        type: string
+        required: true
+      ref-server:
+        description: "libbitcoin-server ref (for the packaging scripts)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  ensure:
+    runs-on: ${{ inputs.sdk == 'apple' && 'macos-latest' || 'windows-latest' }}
+    steps:
+      - name: Checkout build definition
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          path: ".definition"
+          ref: ${{ inputs.ref-server }}
+          repository: ${{ github.repository_owner }}/libbitcoin-server
+          sparse-checkout: |
+            .github/guix
+
+      - name: Package SDK
+        shell: bash
+        run: |
+          bash .definition/.github/guix/package-sdk.sh ${{ inputs.sdk }} sdk
+
+      - name: Upload SDK artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sdk-${{ inputs.sdk }}
+          path: sdk
+          retention-days: 1
+          if-no-files-found: error
+
