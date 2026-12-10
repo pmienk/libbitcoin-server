@@ -553,6 +553,9 @@
     <None Include="..\..\..\..\web\native\src\components\relative-time.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\components\rollup-card.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\components\save-bookmark.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
@@ -594,6 +597,9 @@
     </None>
     <None Include="..\..\..\..\web\native\src\index.css">
       <Filter>web\native\src</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\address-feed.ts">
+      <Filter>web\native\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\api\client.tsx">
       <Filter>web\native\src\lib\api</Filter>
@@ -834,6 +840,9 @@
     </None>
     <None Include="..\..\..\..\web\native\tailwind.config.js">
       <Filter>web\native</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\address-feed.test.ts">
+      <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts">
       <Filter>web\native\test\lib\mining</Filter>

@@ -247,6 +247,7 @@
     <None Include="..\..\..\..\web\native\src\components\pool-strand.tsx" />
     <None Include="..\..\..\..\web\native\src\components\qr-code.tsx" />
     <None Include="..\..\..\..\web\native\src\components\relative-time.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\rollup-card.tsx" />
     <None Include="..\..\..\..\web\native\src\components\save-bookmark.tsx" />
     <None Include="..\..\..\..\web\native\src\components\search-bar.tsx" />
     <None Include="..\..\..\..\web\native\src\components\sort-header.tsx" />
@@ -261,6 +262,7 @@
     <None Include="..\..\..\..\web\native\src\components\view-frame.tsx" />
     <None Include="..\..\..\..\web\native\src\graph-workspace.css" />
     <None Include="..\..\..\..\web\native\src\index.css" />
+    <None Include="..\..\..\..\web\native\src\lib\address-feed.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\client.tsx" />
     <None Include="..\..\..\..\web\native\src\lib\api\errors.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin-mapper.ts" />
@@ -341,6 +343,7 @@
     <None Include="..\..\..\..\web\native\src\vendor\mining-pools\pools.json" />
     <None Include="..\..\..\..\web\native\src\vite-env.d.ts" />
     <None Include="..\..\..\..\web\native\tailwind.config.js" />
+    <None Include="..\..\..\..\web\native\test\lib\address-feed.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\miner.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\mining.test.ts" />
