@@ -1,0 +1,196 @@
+###############################################################################
+#  Copyright (c) 2014-2026 libbitcoin-server developers (see COPYING).
+#
+###############################################################################
+
+name: Package macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose signed macOS binaries are packaged."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+
+  stage:
+    runs-on: ubuntu-latest
+
+    # Draft releases are only listed for tokens with push access.
+    permissions:
+      contents: write
+
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+
+    steps:
+      - name: Resolve tag and version
+        id: meta
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${TAG}" ]]; then
+            echo "::error::tag input is empty"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}"
+          echo "version=${VERSION}"
+
+      - name: Download release binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIC_KEY: ${{ vars.PGP_PUBLIC_KEY }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          DIRECTORY=binaries
+          FILES=(
+            bs-macos-arm64-sha3
+            bs-macos-x64-avx2
+          )
+
+          mkdir -p "${DIRECTORY}"
+
+          PATTERNS=()
+          for FILE in "${FILES[@]}"; do
+            PATTERNS+=(--pattern "${FILE}" --pattern "${FILE}.asc")
+          done
+
+          gh release download "${TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --dir "${DIRECTORY}" \
+            "${PATTERNS[@]}"
+
+          if [[ -n "${PUBLIC_KEY}" ]]; then
+            echo "${PUBLIC_KEY}" | gpg --batch --import
+            for FILE in "${FILES[@]}"; do
+              gpg --batch --verify "${DIRECTORY}/${FILE}.asc" "${DIRECTORY}/${FILE}"
+            done
+            echo "GPG verification succeeded for all assets."
+          else
+            echo "::warning::vars.PGP_PUBLIC_KEY is empty; skipping signature verification."
+          fi
+
+          ls -lah "${DIRECTORY}"
+
+      - name: Upload release binaries
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-binaries
+          path: binaries/*
+          retention-days: 1
+          if-no-files-found: error
+
+  package:
+    needs: [ stage ]
+    runs-on: macos-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            binary: bs-macos-arm64-sha3
+          - arch: x64
+            binary: bs-macos-x64-avx2
+
+    env:
+      VERSION: ${{ needs.stage.outputs.version }}
+
+    steps:
+      - name: Retrieve release binaries
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-binaries
+          path: binaries
+
+      - name: Build package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BINARY="binaries/${{ matrix.binary }}"
+          if [ ! -f "${BINARY}" ]; then
+            echo "Missing binary: ${BINARY}"
+            exit 1
+          fi
+
+          if ! file "${BINARY}" | grep -q 'Mach-O'; then
+            echo "Not a Mach-O binary: ${BINARY}"
+            file "${BINARY}"
+            exit 1
+          fi
+
+          ROOT="$(mktemp -d)"
+          trap 'rm -rf "${ROOT}"' EXIT
+
+          mkdir -p "${ROOT}/usr/local/bin"
+          install -m 0755 "${BINARY}" "${ROOT}/usr/local/bin/bs"
+
+          mkdir -p packages
+          PKG="packages/libbitcoin-server-${VERSION}-macos-${{ matrix.arch }}.pkg"
+
+          pkgbuild \
+            --root "${ROOT}" \
+            --identifier "org.libbitcoin.server.macos.${{ matrix.arch }}" \
+            --version "${VERSION}" \
+            --install-location / \
+            --ownership recommended \
+            "${PKG}"
+
+          pkgutil --payload-files "${PKG}" || true
+          ls -lah packages/
+
+      - name: Upload package
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: package-macos-${{ matrix.arch }}
+          path: packages/*
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: [ stage, package ]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Retrieve packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: package-macos-*
+          merge-multiple: true
+          path: packages
+
+      - name: Checksums
+        working-directory: packages
+        shell: bash
+        run: |
+          sha256sum * > packages-sha256.txt
+          cat packages-sha256.txt
+
+      - name: Attach packages to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.stage.outputs.tag }}
+        run: >
+          gh release upload "${TAG}"
+          --repo "${{ github.repository }}"
+          --clobber
+          packages/*
