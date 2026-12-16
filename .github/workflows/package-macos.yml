@@ -162,15 +162,102 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  publish:
+  apple-pkg:
     needs: [ stage, package ]
+    if: ${{ vars.APPLE_SIGNING_ENABLED != '' }}
+    runs-on: ubuntu-latest
+    environment: release
+
+    steps:
+      - name: Retrieve packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: package-macos-*
+          merge-multiple: true
+          path: packages
+
+      - name: Sign and notarize packages
+        working-directory: packages
+        shell: bash
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_WAIT_TIMEOUT: ${{ vars.APPLE_WAIT_TIMEOUT }}
+        run: |
+          set -euo pipefail
+
+          RELEASE="apple-codesign-0.29.0-x86_64-unknown-linux-musl"
+          curl -sSfL -o "${RUNNER_TEMP}/rcodesign.tar.gz" \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/${RELEASE}.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  ${RUNNER_TEMP}/rcodesign.tar.gz" | \
+            sha256sum --check
+          tar -xzf "${RUNNER_TEMP}/rcodesign.tar.gz" -C "${RUNNER_TEMP}"
+          RCODESIGN="${RUNNER_TEMP}/${RELEASE}/rcodesign"
+
+          KEYS="${RUNNER_TEMP}/apple"
+          mkdir -m 0700 "${KEYS}"
+          trap 'rm -rf "${KEYS}"' EXIT
+
+          echo "${CERTIFICATE}" | base64 --decode > "${KEYS}/certificate.p12"
+          printf '%s' "${CERTIFICATE_PASSWORD}" > "${KEYS}/password"
+          printf '%s\n' "${API_KEY}" > "${KEYS}/key.p8"
+          "${RCODESIGN}" encode-app-store-connect-api-key -o "${KEYS}/key.json" \
+            "${API_ISSUER}" "${API_KEY_ID}" "${KEYS}/key.p8"
+
+          shopt -s nullglob
+          PKGS=(*.pkg)
+          if (( ${#PKGS[@]} == 0 )); then
+            echo "::error::No .pkg files found."
+            exit 1
+          fi
+
+          for PKG in "${PKGS[@]}"; do
+            "${RCODESIGN}" sign \
+              --p12-file "${KEYS}/certificate.p12" \
+              --p12-password-file "${KEYS}/password" \
+              --for-notarization \
+              "${PKG}"
+          done
+
+          WAIT_TIMEOUT="${APPLE_WAIT_TIMEOUT:-600}"
+          for PKG in "${PKGS[@]}"; do
+            "${RCODESIGN}" notary-submit \
+              --api-key-file "${KEYS}/key.json" \
+              --wait --max-wait-seconds "${WAIT_TIMEOUT}" \
+              "${PKG}"
+          done
+
+          ls -lah .
+
+      - name: Upload signed packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: package-macos-signed
+          path: packages/*.pkg
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: [ stage, package, apple-pkg ]
+    if: ${{ always() && needs.stage.result == 'success' && needs.package.result == 'success' && (needs.apple-pkg.result == 'success' || needs.apple-pkg.result == 'skipped') }}
     runs-on: ubuntu-latest
 
     permissions:
       contents: write
 
     steps:
-      - name: Retrieve packages
+      - name: Retrieve signed packages
+        if: ${{ needs.apple-pkg.result == 'success' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: package-macos-signed
+          path: packages
+
+      - name: Retrieve unsigned packages
+        if: ${{ needs.apple-pkg.result == 'skipped' }}
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: package-macos-*
